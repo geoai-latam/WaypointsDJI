@@ -1,200 +1,134 @@
 # GeoFlight Planner
 
-Sistema web de planificación de vuelos fotogramétricos para drones DJI Mini 4 Pro y Mini 5 Pro. Genera archivos KMZ compatibles con DJI Fly.
+Planificador de vuelos fotogramétricos para drones DJI Mini 4 Pro y Mini 5 Pro.
+Dibujas un área en el mapa, ajustas dos o tres parámetros y te llevas un `.kmz`
+listo para importar en DJI Fly.
+
+**Corre entero en el navegador.** No hay servidor, no hay que instalar Python, y
+ni el polígono ni la misión salen de tu máquina.
 
 ---
 
 ## Objetivo
 
-Permitir a usuarios sin conocimiento técnico en fotogrametría planificar misiones de vuelo profesionales:
+Que alguien sin formación en fotogrametría pueda planificar una misión decente:
 
-1. Dibujar un área de interés en el mapa
-2. Ajustar parámetros simples (resolución, solapamiento)
-3. Obtener un archivo KMZ listo para volar
+1. Dibujar el área de interés en el mapa
+2. Ajustar resolución y solapamiento
+3. Descargar el KMZ y volar
 
 ---
 
 ## Arquitectura
 
+Todo el cálculo pesado vive en un **Web Worker**, para que la interfaz no se
+congele mientras se generan cientos de waypoints.
+
 ```mermaid
 flowchart LR
-    subgraph Cliente["Frontend - React"]
-        MAP["Mapa ArcGIS"]
-        CONFIG["Panel Config"]
-        HOOK["useMission Hook"]
+    subgraph UI["Hilo principal — React"]
+        MAP["MapView (ArcGIS)"]
+        CONFIG["ConfigPanel"]
+        HOOK["useMission"]
+        CLIENT["workerClient"]
     end
 
-    subgraph Servidor["Backend - FastAPI"]
-        API["API REST"]
-        CALC["Calculador"]
-        PATTERNS["Patrones"]
-        KMZ["Generador KMZ"]
-    end
-
-    subgraph Salida["Resultado"]
-        FILE["Archivo .kmz"]
-        DJI["DJI Fly App"]
-        DRONE["Drone"]
+    subgraph WORKER["Web Worker"]
+        PATTERNS["patterns/ — grid, doubleGrid, corridor, orbit"]
+        TRANSF["coordinateTransformer (proj4)"]
+        SIMPL["waypointSimplifier"]
+        WPML["wpmlBuilder"]
+        KMZ["kmzPackager (jszip)"]
     end
 
     MAP --> HOOK
     CONFIG --> HOOK
-    HOOK -->|HTTP| API
-    API --> CALC
-    API --> PATTERNS
-    API --> KMZ
-    KMZ --> FILE
-    FILE --> DJI
-    DJI --> DRONE
+    HOOK --> CLIENT
+    CLIENT -->|postMessage| PATTERNS
+    PATTERNS --> TRANSF --> SIMPL --> WPML --> KMZ
+    KMZ -->|Blob| CLIENT
+    CLIENT --> DL["Descarga .kmz"]
+    DL --> DJI["DJI Fly"] --> DRONE["Drone"]
 ```
+
+`workerClient.ts` envuelve el `postMessage` en una API de promesas, así que desde
+React se llama como si fuera una función normal.
 
 ---
 
-## Flujo de Uso
-
-```mermaid
-flowchart TD
-    A["Usuario abre la app"] --> B["Dibuja polígono en mapa"]
-    B --> C["Ajusta parámetros"]
-    C --> D{"Genera misión"}
-    D --> E["Ve preview de waypoints"]
-    E --> F["Descarga KMZ"]
-    F --> G["Copia a dispositivo móvil"]
-    G --> H["Importa en DJI Fly"]
-    H --> I["Ejecuta misión"]
-```
-
----
-
-## Estructura del Proyecto
+## Estructura
 
 ```
 geoflight/
-├── backend/                 # API Python
-│   ├── app/
-│   │   ├── main.py          # Endpoints FastAPI
-│   │   ├── models.py        # Modelos Pydantic
-│   │   ├── calculator.py    # Cálculos fotogramétricos
-│   │   ├── config.py        # Configuración
-│   │   ├── patterns/        # Generadores de patrones
-│   │   │   ├── grid.py      # Patrón serpentín
-│   │   │   ├── double_grid.py
-│   │   │   ├── corridor.py
-│   │   │   └── orbit.py
-│   │   ├── wpml_builder.py  # Genera XML para DJI
-│   │   └── kmz_packager.py  # Empaqueta KMZ
-│   ├── tests/
-│   └── requirements.txt
-│
-├── frontend/                # UI React
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Map/         # Mapa interactivo
-│   │   │   └── ConfigPanel/ # Controles
-│   │   ├── hooks/
-│   │   │   └── useMission.ts
-│   │   ├── services/
-│   │   │   └── api.ts
-│   │   └── types/
-│   ├── package.json
-│   └── vite.config.ts
-│
-└── README.md
+├── docs/
+│   └── DJI_KMZ_FORMAT.md          # El formato, documentado
+└── frontend/
+    ├── src/
+    │   ├── components/
+    │   │   ├── Map/MapView.tsx     # Mapa y dibujo del área
+    │   │   ├── ConfigPanel/        # Controles
+    │   │   ├── Preview/
+    │   │   └── Export/
+    │   ├── hooks/useMission.ts     # Estado y validaciones
+    │   ├── services/
+    │   │   ├── calculator.ts       # Cálculos fotogramétricos
+    │   │   └── workerClient.ts     # Puente con el worker
+    │   ├── worker/
+    │   │   ├── mission.worker.ts   # Punto de entrada del worker
+    │   │   ├── patterns/           # grid · doubleGrid · corridor · orbit
+    │   │   └── services/           # coordinateTransformer · waypointSimplifier
+    │   │                           # wpmlBuilder · kmzPackager
+    │   └── types/index.ts          # CAMERA_PRESETS y tipos
+    ├── package.json
+    └── tsconfig.json
 ```
+
+No hay carpeta `backend/`. Los cálculos que antes vivían en Python se migraron a
+TypeScript y corren en el worker — así lo dice el propio `calculator.ts`.
 
 ---
 
-## Despliegue
-
-### Desarrollo Local
-
-**1. Backend**
-
-```bash
-cd geoflight/backend
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# Linux/Mac
-source venv/bin/activate
-
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-**2. Frontend**
+## Ponerlo a andar
 
 ```bash
 cd geoflight/frontend
 npm install
-npm run dev
+npm run dev          # http://localhost:5173
 ```
 
-**3. Acceder**
+Eso es todo. No hay un segundo proceso que levantar.
 
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8000
-- Documentación API: http://localhost:8000/docs
-
-### Producción
-
-```mermaid
-flowchart LR
-    NGINX["Nginx / Proxy"] --> STATIC["Frontend Build"]
-    NGINX --> UVICORN["Uvicorn Workers"]
-    UVICORN --> FASTAPI["FastAPI"]
-```
-
-**Build frontend:**
+**Build de producción:**
 
 ```bash
-cd geoflight/frontend
-npm run build
-# Resultado en dist/
+npm run build        # queda en dist/
 ```
 
-**Ejecutar backend en producción:**
-
-```bash
-cd geoflight/backend
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
-```
+`dist/` es estático: sirve desde donde quieras (Vercel, Netlify, Pages, un nginx
+cualquiera). No necesita runtime.
 
 ---
 
-## Patrones de Vuelo
+## Tests
 
-```mermaid
-flowchart TB
-    subgraph GRID["Grid - Serpentín"]
-        G1["→ → → → →"]
-        G2["← ← ← ← ←"]
-        G3["→ → → → →"]
-        G1 --> G2 --> G3
-    end
-
-    subgraph DGRID["Double Grid"]
-        D1["Pasada 1: →"]
-        D2["Pasada 2: ↓"]
-        D1 --> D2
-    end
-
-    subgraph CORR["Corridor"]
-        C1["═══════════"]
-        C2["═══════════"]
-        C3["═══════════"]
-    end
-
-    subgraph ORB["Orbit"]
-        O1(("◯"))
-    end
+```bash
+cd geoflight/frontend
+npm run test         # Vitest en modo watch
+npm run test:run     # una pasada, para CI
+npm run lint
 ```
+
+Hay pruebas sobre lo que más duele si se rompe: los patrones `grid` y
+`doubleGrid`, el `coordinateTransformer`, el `waypointSimplifier`, el
+`wpmlBuilder` y el `kmzPackager`.
+
+---
+
+## Patrones de vuelo
 
 | Patrón | Uso | Descripción |
 |--------|-----|-------------|
-| **Grid** | Ortofotomosaico, agricultura | Líneas paralelas en zigzag |
+| **Grid** | Ortomosaicos, agricultura | Líneas paralelas en zigzag |
 | **Double Grid** | Modelos 3D, reconstrucción | Dos pasadas perpendiculares |
 | **Corridor** | Carreteras, ríos, tuberías | Líneas paralelas al eje largo |
 | **Orbit** | Torres, edificios, monumentos | Círculos concéntricos |
@@ -203,117 +137,71 @@ flowchart TB
 
 ## Parámetros
 
-### Principales
-
 | Parámetro | Rango | Default | Descripción |
 |-----------|-------|---------|-------------|
-| GSD | 0.5-5.0 cm/px | 2.0 | Resolución del terreno |
-| Overlap Frontal | 50-90% | 75% | Solapamiento entre fotos |
-| Overlap Lateral | 50-90% | 65% | Solapamiento entre líneas |
-| Ángulo | 0-359° | 0° | Dirección de vuelo |
+| GSD | 0,5–5,0 cm/px | 2,0 | Resolución en el terreno |
+| Solapamiento frontal | 50–90 % | 75 % | Entre fotos de una misma línea |
+| Solapamiento lateral | 50–90 % | 65 % | Entre líneas |
+| Ángulo | 0–359° | 0° | Dirección de vuelo |
 
-### Avanzados
+**Avanzados:** override de altitud (recalcula el GSD), override de velocidad,
+gimbal pitch (−90° es nadir) y acción final (RTH, aterrizar, hover).
 
-| Parámetro | Descripción |
-|-----------|-------------|
-| Override Altitud | Fija altitud manual, recalcula GSD |
-| Override Velocidad | Fija velocidad manual |
-| Gimbal Pitch | Ángulo cámara (-90° nadir) |
-| Acción Final | RTH, Aterrizar, Hover |
-
-### Relación de Parámetros
+La cadena de cálculo, que está en `services/calculator.ts`:
 
 ```mermaid
 flowchart LR
-    GSD["GSD cm/px"] -->|calcula| ALT["Altitud m"]
-    ALT -->|calcula| FOOT["Footprint m²"]
-    FOOT --> SPACING["Espaciado fotos"]
-    FOOT --> LINES["Espaciado líneas"]
-    SPACING --> SPEED["Velocidad máx"]
+    GSD["GSD cm/px"] -->|altitud = GSD × focal × ancho_px / ancho_sensor × 100| ALT["Altitud m"]
+    ALT --> FOOT["Footprint m²"]
+    FOOT --> SPACING["Separación entre fotos"]
+    FOOT --> LINES["Separación entre líneas"]
+    SPACING --> SPEED["Velocidad máxima"]
 ```
 
 ---
 
-## API Reference
+## Cómo modificar
 
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| GET | `/api/cameras` | Lista drones soportados |
-| POST | `/api/calculate` | Calcula parámetros de vuelo |
-| POST | `/api/generate-waypoints` | Genera waypoints |
-| POST | `/api/generate-kmz` | Descarga archivo KMZ |
-| GET | `/health` | Estado del servidor |
+### Agregar un dron
 
----
-
-## Cómo Modificar
-
-### Agregar un Nuevo Drone
-
-1. **Backend** - Editar `backend/app/models.py`:
-
-```python
-# En CAMERA_PRESETS agregar:
-"nuevo_drone": CameraSpec(
-    name="DJI Nuevo Drone",
-    sensor_width_mm=9.59,
-    sensor_height_mm=7.19,
-    focal_length_mm=6.72,
-    image_width_px=8064,
-    image_height_px=6048,
-    drone_enum_value=XX,      # Valor DJI
-    payload_enum_value=XX,    # Valor DJI
-)
-
-# En DroneModel enum agregar:
-class DroneModel(str, Enum):
-    NUEVO_DRONE = "nuevo_drone"
-```
-
-2. **Frontend** - Editar `frontend/src/types/index.ts`:
+Todo en un solo archivo: `frontend/src/types/index.ts`.
 
 ```typescript
+// 1. Amplía el tipo
 export type DroneModel = 'mini_4_pro' | 'mini_5_pro' | 'nuevo_drone';
+
+// 2. Agrega su ficha a CAMERA_PRESETS
+nuevo_drone: {
+  name: 'DJI Nuevo Drone',
+  sensor_width_mm: 9.59,
+  sensor_height_mm: 7.19,
+  focal_length_mm: 6.72,
+  image_width_px: 8064,
+  image_height_px: 6048,
+  drone_enum_value: 0,      // ID interno de DJI
+  payload_enum_value: 0,    // ID de la cámara
+  min_interval_12mp: 2.0,
+  min_interval_48mp: 5.0,
+},
 ```
 
-### Agregar un Nuevo Patrón de Vuelo
+### Agregar un patrón
 
-1. Crear archivo en `backend/app/patterns/nuevo_patron.py`
-2. Heredar de `PatternGenerator` (base.py)
-3. Implementar método `generate()`
-4. Registrar en `main.py`
-5. Agregar al enum `FlightPattern` en models.py
-6. Agregar botón en `ConfigPanel.tsx`
+1. Crear `frontend/src/worker/patterns/nuevoPatron.ts`
+2. Partir de `basePattern.ts`
+3. Registrarlo en `mission.worker.ts`
+4. Agregar el botón en `ConfigPanel.tsx`
+5. Escribirle una prueba, como tienen `gridPattern` y `doubleGridPattern`
 
-### Modificar Cálculos Fotogramétricos
+### Tocar los cálculos
 
-Archivo: `backend/app/calculator.py`
+`frontend/src/services/calculator.ts` — de GSD a altitud, footprint y
+separaciones.
 
-```python
-class PhotogrammetryCalculator:
-    def gsd_to_altitude(self, gsd_cm):
-        # Fórmula: altitude = (GSD × focal × img_width) / (sensor_width × 100)
+### Tocar el mapa
 
-    def calculate_footprint(self, altitude_m):
-        # Área que cubre una foto a esa altitud
-
-    def calculate_spacing(self, altitude_m, front_overlap, side_overlap):
-        # Distancia entre fotos y entre líneas
-```
-
-### Modificar UI del Mapa
-
-Archivo: `frontend/src/components/Map/MapView.tsx`
-
-- Widgets ArcGIS: Sketch, Home, Locate, BasemapGallery, ScaleBar
-- Capas gráficas: sketch, route, waypoints, labels
-
-### Modificar Panel de Configuración
-
-Archivo: `frontend/src/components/ConfigPanel/ConfigPanel.tsx`
-
-- Sliders, toggles, selectores
-- Validaciones en `useMission.ts`
+`frontend/src/components/Map/MapView.tsx` — widgets de ArcGIS (Sketch, Home,
+Locate, BasemapGallery, ScaleBar) y las capas gráficas.
 
 ---
 
@@ -322,57 +210,58 @@ Archivo: `frontend/src/components/ConfigPanel/ConfigPanel.tsx`
 ```
 mission.kmz (ZIP)
 └── wpmz/
-    ├── template.kml    # Metadatos misión
+    ├── template.kml    # Metadatos de la misión
     └── waylines.wpml   # Waypoints ejecutables
 ```
 
-### Instalar en Drone
+Detalle completo en [`geoflight/docs/DJI_KMZ_FORMAT.md`](geoflight/docs/DJI_KMZ_FORMAT.md).
 
-1. Descargar archivo `.kmz`
-2. Copiar a: `/Android/data/dji.go.v5/files/waypoint/`
+**Instalarlo en el dron:**
+
+1. Descargar el `.kmz`
+2. Copiarlo a `/Android/data/dji.go.v5/files/waypoint/`
 3. DJI Fly → Waypoint → Importar
 
 ---
 
-## Limitaciones
+## Límites
 
 | Restricción | Valor | Nota |
 |-------------|-------|------|
-| Max waypoints | 99 | Límite DJI Fly |
-| Intervalo 12MP | 2s | Fijo |
-| Intervalo 48MP | 5s | Fijo |
-| Altitud recomendada | ≤120m | Regulaciones |
+| Máx. waypoints | 99 | Límite de DJI Fly |
+| Intervalo mínimo 12 MP | 2 s | Fijo |
+| Intervalo mínimo 48/50 MP | 5 s | Fijo |
+| Altitud recomendada | ≤ 120 m | Regulación en la mayoría de países |
 
 ---
 
-## Drones Soportados
+## Drones soportados
 
-| Modelo | droneEnumValue | payloadEnumValue |
-|--------|----------------|------------------|
-| DJI Mini 4 Pro | 68 | 52 |
-| DJI Mini 5 Pro | 91 | 80 |
+Valores tomados de `CAMERA_PRESETS` en `frontend/src/types/index.ts`:
 
----
+| Modelo | Sensor | Resolución | `drone_enum_value` | `payload_enum_value` |
+|--------|--------|-----------|--------------------|----------------------|
+| DJI Mini 4 Pro | 1/1.3″ · 9,59 × 7,19 mm | 8064 × 6048 (48 MP) | 91 | 68 |
+| DJI Mini 5 Pro | 1″ · 13,20 × 8,80 mm | 8192 × 6144 (50 MP) | 100 | 80 |
 
-## Tests
-
-```bash
-# Backend
-cd geoflight/backend
-pytest
-
-# Frontend lint
-cd geoflight/frontend
-npm run lint
-```
+> **Ojo con esos dos últimos números.** En el código están marcados como
+> `estimated`. Son los identificadores con los que DJI reconoce el dron y la
+> cámara dentro del KMZ, así que si no coinciden con los que espera tu firmware,
+> la misión puede no importar. Si tienes uno de estos drones y los confirmas —o
+> los desmientes— es la contribución más útil que le puedes hacer a este repo.
 
 ---
 
-## Stack Tecnológico
+## Stack
 
-- **Backend**: Python 3.10+, FastAPI, Shapely, PyProj
-- **Frontend**: React 18, TypeScript, Vite, ArcGIS JS 4.34
-- **Formato salida**: DJI WPML/KMZ
+- **React 18 + TypeScript 5**, empaquetado con **Vite 5**
+- **@arcgis/core 4.34** — mapa, dibujo del área y widgets
+- **proj4** — transformación de coordenadas
+- **jszip** — empaqueta el KMZ en el navegador
+- **Vitest** — pruebas
+- **Web Worker** — todo el cálculo, fuera del hilo de la interfaz
+
+Salida: **DJI WPML/KMZ**.
 
 ---
 
