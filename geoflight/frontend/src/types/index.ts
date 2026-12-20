@@ -19,6 +19,14 @@ export interface CameraSpec {
   min_interval_48mp: number;
 }
 
+/**
+ * droneEnumValue que escribe el KMZ para DJI Fly. DJI Fly usa el mismo valor para todos sus drones (68, sub 0) y
+ * no lleva payloadInfo: así lo hace el Drone Tasking Manager de HOT (hotosm/drone-tm,
+ * drone_flightplan/output/dji.py, DJI_FLY_ENUM_VALUES), probado en Mini 4 Pro y Mini 5 Pro. Los valores
+ * anteriores (91 y 100) son los de la Mavic 3 y la Matrice 4 en la tabla de DJI Pilot 2, no los de un Mini.
+ */
+export const DJI_FLY_DRONE_ENUM = 68;
+
 // Camera presets - static data (no need for API call)
 export const CAMERA_PRESETS: Record<DroneModel, CameraSpec> = {
   mini_4_pro: {
@@ -28,8 +36,8 @@ export const CAMERA_PRESETS: Record<DroneModel, CameraSpec> = {
     focal_length_mm: 6.72,       // Equiv. 24mm
     image_width_px: 8064,        // 48MP
     image_height_px: 6048,
-    drone_enum_value: 91,        // DJI internal ID (estimated)
-    payload_enum_value: 68,      // Camera ID (estimated)
+    drone_enum_value: DJI_FLY_DRONE_ENUM,
+    payload_enum_value: 0,       // DJI Fly no usa payloadInfo
     min_interval_12mp: 2.0,
     min_interval_48mp: 5.0,
   },
@@ -40,8 +48,8 @@ export const CAMERA_PRESETS: Record<DroneModel, CameraSpec> = {
     focal_length_mm: 8.82,       // Equiv. 24mm
     image_width_px: 8192,        // 50MP
     image_height_px: 6144,
-    drone_enum_value: 100,       // DJI internal ID (estimated)
-    payload_enum_value: 80,      // Camera ID (estimated)
+    drone_enum_value: DJI_FLY_DRONE_ENUM,
+    payload_enum_value: 0,       // DJI Fly no usa payloadInfo
     min_interval_12mp: 2.0,
     min_interval_48mp: 5.0,      // 50MP mode
   },
