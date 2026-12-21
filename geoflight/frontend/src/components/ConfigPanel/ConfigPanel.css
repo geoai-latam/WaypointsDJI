@@ -636,3 +636,6 @@
 .timer-calc-hint strong {
   color: var(--text);
 }
+
+/* ayuda en palabras bajo los controles de GSD y traslape */
+.slider-ayuda{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--text-secondary, #a8a8a8)}
