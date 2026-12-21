@@ -74,6 +74,83 @@ patrones, reproyecta (proj4) y empaqueta el KMZ (JSZip) sin bloquear la interfaz
 
 Antes había un backend en FastAPI; desde enero de 2026 todo corre en el cliente y el backend se borró.
 
+## Arquitectura
+
+Todo el cálculo pesado vive en un **Web Worker**, para que la interfaz no se
+congele mientras se generan cientos de waypoints.
+
+```mermaid
+flowchart LR
+    subgraph UI["Hilo principal — React"]
+        MAP["MapView (ArcGIS)"]
+        CONFIG["ConfigPanel"]
+        HOOK["useMission"]
+        CLIENT["workerClient"]
+    end
+
+    subgraph WORKER["Web Worker"]
+        PATTERNS["patterns/ — grid, doubleGrid, corridor, orbit"]
+        TRANSF["coordinateTransformer (proj4)"]
+        SIMPL["waypointSimplifier"]
+        WPML["wpmlBuilder"]
+        KMZ["kmzPackager (jszip)"]
+    end
+
+    MAP --> HOOK
+    CONFIG --> HOOK
+    HOOK --> CLIENT
+    CLIENT -->|postMessage| PATTERNS
+    PATTERNS --> TRANSF --> SIMPL --> WPML --> KMZ
+    KMZ -->|Blob| CLIENT
+    CLIENT --> DL["Descarga .kmz"]
+    DL --> DJI["DJI Fly"] --> DRONE["Drone"]
+```
+
+`workerClient.ts` envuelve el `postMessage` en una API de promesas, así que desde
+React se llama como si fuera una función normal.
+
+## Cómo modificar
+
+### Agregar un dron
+
+Todo en un solo archivo: `frontend/src/types/index.ts`.
+
+```typescript
+// 1. Amplía el tipo
+export type DroneModel = 'mini_4_pro' | 'mini_5_pro' | 'nuevo_drone';
+
+// 2. Agrega su ficha a CAMERA_PRESETS
+nuevo_drone: {
+  name: 'DJI Nuevo Drone',
+  sensor_width_mm: 9.59,
+  sensor_height_mm: 7.19,
+  focal_length_mm: 6.72,
+  image_width_px: 8064,
+  image_height_px: 6048,
+  // el ID de dron del KMZ es uno solo para DJI Fly: DJI_FLY_DRONE_ENUM (68)
+  min_interval_12mp: 2.0,
+  min_interval_48mp: 5.0,
+},
+```
+
+### Agregar un patrón
+
+1. Crear `frontend/src/worker/patterns/nuevoPatron.ts`
+2. Partir de `basePattern.ts`
+3. Registrarlo en `mission.worker.ts`
+4. Agregar el botón en `ConfigPanel.tsx`
+5. Escribirle una prueba, como tienen `gridPattern` y `doubleGridPattern`
+
+### Tocar los cálculos
+
+`frontend/src/services/calculator.ts` — de GSD a altitud, footprint y
+separaciones.
+
+### Tocar el mapa
+
+`frontend/src/components/Map/MapView.tsx` — widgets de ArcGIS (Sketch, Home,
+Locate, BasemapGallery, ScaleBar) y las capas gráficas.
+
 ## Licencia
 
 Código bajo [Apache-2.0](LICENSE). Hecho por [GeoAI LATAM](https://geoailatam.terrnova.com).
