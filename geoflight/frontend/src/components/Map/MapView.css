@@ -163,3 +163,12 @@
 .map-error button:hover {
   background: var(--primary-hover);
 }
+
+/* En el teléfono el mapa es bajo: la ayuda va abajo y corta para no tapar el área que se va a dibujar. */
+@media (max-width: 900px) {
+  .map-instructions { top: auto; bottom: 26px; left: 10px; right: 10px; transform: none; }
+  .instructions-content { max-width: none; padding: 10px 14px; }
+  .instructions-content h3 { margin: 0 0 4px; font-size: 14px; }
+  .instructions-content ol { margin: 0; font-size: 12.5px; }
+  .instructions-content li { margin-bottom: 2px; }
+}

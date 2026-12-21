@@ -40,17 +40,21 @@ describe('WPMLBuilder', () => {
       expect(kml).toContain('xmlns:wpml');
       expect(kml).toContain('GeoFlight Planner');
       expect(kml).toContain('<wpml:finishAction>goHome</wpml:finishAction>');
-      expect(kml).toContain('<wpml:droneEnumValue>91</wpml:droneEnumValue>');
+      expect(kml).toContain('<wpml:droneEnumValue>68</wpml:droneEnumValue>');
     });
 
-    it('should use correct drone enum for different models', () => {
+    it('uses the DJI Fly enum (68, no payloadInfo) for every Mini', () => {
       const waypoints = [createWaypoint(0, -74.07, 4.71)];
 
       const builder4Pro = new WPMLBuilder('mini_4_pro', waypoints);
       const builder5Pro = new WPMLBuilder('mini_5_pro', waypoints);
 
-      expect(builder4Pro.buildTemplateKml()).toContain('<wpml:droneEnumValue>91</wpml:droneEnumValue>');
-      expect(builder5Pro.buildTemplateKml()).toContain('<wpml:droneEnumValue>100</wpml:droneEnumValue>');
+      for (const b of [builder4Pro, builder5Pro]) {
+        expect(b.buildTemplateKml()).toContain('<wpml:droneEnumValue>68</wpml:droneEnumValue>');
+        expect(b.buildTemplateKml()).toContain('<wpml:droneSubEnumValue>0</wpml:droneSubEnumValue>');
+        expect(b.buildTemplateKml()).not.toContain('payloadInfo');
+        expect(b.buildWaylinesWpml()).not.toContain('payloadInfo');
+      }
     });
   });
 

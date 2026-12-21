@@ -289,10 +289,10 @@ export function MapComponent({ onPolygonComplete, onAreaCalculated, waypoints }:
       {!hasPolygon && !isLoading && (
         <div className="map-instructions">
           <div className="instructions-content">
-            <h3>Dibuja el Area de Vuelo</h3>
+            <h3>Dibuja el área de vuelo</h3>
             <ol>
-              <li>Usa <strong>Polygon</strong> o <strong>Rectangle</strong> del panel</li>
-              <li>Clic para vertices, doble clic para terminar</li>
+              <li>Elige polígono o rectángulo en los botones de arriba a la derecha</li>
+              <li>Clic para cada vértice, doble clic para terminar</li>
             </ol>
           </div>
         </div>

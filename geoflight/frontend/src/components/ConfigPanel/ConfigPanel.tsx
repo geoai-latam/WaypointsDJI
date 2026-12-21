@@ -55,7 +55,7 @@ const PATTERN_OPTIONS: { value: FlightPattern; label: string; icon: string }[] =
   { value: 'grid', label: 'Grid', icon: '▤' },
   { value: 'double_grid', label: 'Doble', icon: '▦' },
   { value: 'corridor', label: 'Corredor', icon: '═' },
-  { value: 'orbit', label: 'Orbita', icon: '◎' },
+  { value: 'orbit', label: 'Órbita', icon: '◎' },
 ];
 
 const FINISH_OPTIONS: { value: FinishAction; label: string }[] = [
@@ -137,7 +137,7 @@ export function ConfigPanel({
     <div className="config-panel">
       {/* Header */}
       <div className="panel-header">
-        <h2>Configuracion</h2>
+        <h2>Configuración</h2>
       </div>
 
       {/* Summary Card - Always visible when polygon exists */}
@@ -233,7 +233,7 @@ export function ConfigPanel({
 
       {/* Pattern Selection - Segmented Control */}
       <div className="config-section">
-        <span className="section-label">Patron de Vuelo</span>
+        <span className="section-label">Patrón de vuelo</span>
         <div className="segmented-control">
           {PATTERN_OPTIONS.map((opt) => (
             <button
@@ -312,7 +312,7 @@ export function ConfigPanel({
       <div className="config-section">
         <div className="slider-field">
           <div className="slider-header">
-            <span className="slider-label">Angulo de Vuelo</span>
+            <span className="slider-label">Ángulo de vuelo</span>
             <span className="slider-value">{config.flightAngleDeg}°</span>
           </div>
           <input
@@ -357,7 +357,7 @@ export function ConfigPanel({
         className={`accordion-trigger ${showAdvanced ? 'open' : ''}`}
         onClick={() => setShowAdvanced(!showAdvanced)}
       >
-        <span>Opciones Avanzadas</span>
+        <span>Opciones avanzadas</span>
         <span className="accordion-icon">▼</span>
       </button>
 
@@ -397,7 +397,7 @@ export function ConfigPanel({
 
           {/* Gimbal Pitch */}
           <div className="config-section">
-            <span className="section-label">Angulo Gimbal</span>
+            <span className="section-label">Ángulo del gimbal</span>
             <div className="segmented-control gimbal-presets">
               <button
                 className={`segment-btn ${config.gimbalPitchDeg === -90 ? 'active' : ''}`}
@@ -437,7 +437,7 @@ export function ConfigPanel({
 
           {/* Finish Action */}
           <div className="config-section">
-            <span className="section-label">Accion al Finalizar</span>
+            <span className="section-label">Acción al terminar</span>
             <div className="select-wrapper">
               <select
                 className="select-field"
@@ -454,8 +454,8 @@ export function ConfigPanel({
           {/* Timer Mode - For simplified waypoints with photo timer */}
           <div className="divider" />
           <div className="config-section">
-            <span className="section-label">Modo Timer (Simplificacion)</span>
-            <p className="section-hint">Usa timer de fotos en DJI Fly para reducir waypoints</p>
+            <span className="section-label">Modo temporizador (menos waypoints)</span>
+            <p className="section-hint">Usa el temporizador de fotos de DJI Fly para reducir waypoints</p>
           </div>
 
           <label className="toggle-field">
@@ -614,7 +614,7 @@ export function ConfigPanel({
       {/* Calculated Parameters */}
       {flightParams && (
         <div className="params-card">
-          <div className="params-title">Parametros Calculados</div>
+          <div className="params-title">Parámetros calculados</div>
           <div className="params-grid">
             <div className="param-item">
               <span className="param-value">{effectiveAltitude.toFixed(0)}m</span>
@@ -651,7 +651,7 @@ export function ConfigPanel({
           onClick={onGenerate}
           disabled={!canGenerate}
         >
-          {isLoading ? 'Generando...' : 'Generar Mision'}
+          {isLoading ? 'Generando...' : 'Generar misión'}
         </button>
         <button
           className="btn btn-success"
@@ -665,23 +665,24 @@ export function ConfigPanel({
 
       {/* Hints */}
       {!hasPolygon && (
-        <p className="hint">Dibuja un poligono en el mapa para comenzar</p>
+        <p className="hint">Dibuja un polígono en el mapa para comenzar</p>
       )}
       {hasPolygon && waypointCount === 0 && (
-        <p className="hint">Haz clic en Generar Mision para crear waypoints</p>
+        <p className="hint">Haz clic en Generar misión para crear los waypoints</p>
       )}
       {waypointCount > 0 && (
-        <p className="hint success">Mision lista para descargar</p>
+        <p className="hint success">Misión lista para descargar</p>
       )}
 
       {/* DJI Instructions */}
       {waypointCount > 0 && (
         <div className="instructions-card">
-          <h4>Instrucciones DJI Fly</h4>
+          <h4>Cómo cargarla en DJI Fly</h4>
           <ol>
-            <li>Descarga el archivo KMZ</li>
-            <li>Copia a:<code>/Android/data/dji.go.v5/files/waypoint/</code></li>
-            <li>DJI Fly → Waypoint → Importar</li>
+            <li>DJI Fly no importa rutas: en la app crea una misión de waypoints cualquiera (dos puntos) y guárdala.</li>
+            <li>En el control o el teléfono abre <code>Android/data/dji.go.v5/files/waypoint/</code>: la misión nueva es la carpeta más reciente, con un <code>.kmz</code> adentro.</li>
+            <li>Reemplaza ese <code>.kmz</code> por el que descargaste, con el mismo nombre de archivo.</li>
+            <li>Abre DJI Fly, entra a la misión guardada y revisa la ruta en el mapa antes de despegar.</li>
           </ol>
         </div>
       )}

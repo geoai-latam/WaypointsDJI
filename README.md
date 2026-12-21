@@ -1,23 +1,78 @@
 # GeoFlight Planner
 
-Planificador de vuelos fotogramétricos para drones DJI Mini 4 Pro y Mini 5 Pro.
-Dibujas un área en el mapa, ajustas dos o tres parámetros y te llevas un `.kmz`
-listo para importar en DJI Fly.
+Planificador de vuelos fotogramétricos para **DJI Mini 4 Pro** y **Mini 5 Pro**, gratis y en el navegador: dibujas
+el área, eliges la resolución que necesitas y descargas un KMZ de waypoints para DJI Fly. Sin cuenta, sin
+suscripción y sin servidor: todo se calcula en tu navegador.
 
-**Corre entero en el navegador.** No hay servidor, no hay que instalar Python, y
-ni el polígono ni la misión salen de tu máquina.
+**Pruébalo:** https://waypoints-dji.vercel.app
 
----
+Es para quien tiene un Mini y quiere sacar un ortomosaico o un modelo 3D sin pagar una app de mapeo: la app
+convierte «quiero 2 cm por píxel con 75 % de traslape» en altura, velocidad, separación entre líneas y la ruta.
 
-## Objetivo
+## Cómo se usa
 
-Que alguien sin formación en fotogrametría pueda planificar una misión decente:
+1. Dibuja el área con el polígono o el rectángulo (arriba a la derecha del mapa).
+2. Elige el drone, el patrón y el GSD; ajusta el traslape frontal y lateral si hace falta.
+3. **Generar misión**: verás la ruta y los parámetros calculados (altura, velocidad, fotos, tiempo).
+4. **Descargar KMZ**.
 
-1. Dibujar el área de interés en el mapa
-2. Ajustar resolución y solapamiento
-3. Descargar el KMZ y volar
+### Cargarla en DJI Fly
 
----
+DJI Fly no tiene un botón para importar rutas, así que se reemplaza una misión guardada:
+
+1. En DJI Fly crea una misión de waypoints cualquiera (dos puntos basta) y guárdala.
+2. En el control o el teléfono abre `Android/data/dji.go.v5/files/waypoint/`: la misión nueva es la carpeta más
+   reciente, con un `.kmz` adentro.
+3. Reemplaza ese `.kmz` por el que descargaste, con el mismo nombre de archivo.
+4. Abre la misión en DJI Fly y revisa la ruta en el mapa antes de despegar.
+
+Es el mismo procedimiento que documentan Litchi y el Drone Tasking Manager de HOT. Una actualización de DJI Fly
+puede romperlo.
+
+## Patrones
+
+| Patrón | Para qué | Cómo vuela |
+|--------|----------|------------|
+| **Grid** | Ortomosaico, agricultura | Líneas paralelas en zigzag |
+| **Doble** | Modelos 3D | Dos pasadas perpendiculares |
+| **Corredor** | Vías, ríos, tuberías | Líneas paralelas al eje largo |
+| **Órbita** | Torres, edificios, monumentos | Círculos alrededor del objeto |
+
+## Lo que calcula
+
+Del GSD sale la altura (con el sensor y la focal de cada drone); de la altura, la huella de cada foto; de la huella
+y el traslape, la separación entre fotos y entre líneas; y de la separación y el intervalo mínimo de disparo
+(2 s a 12 MP, 5 s a 48 MP), la velocidad máxima. En opciones avanzadas puedes fijar la altura o la velocidad a mano,
+el ángulo del gimbal y qué hace el drone al terminar.
+
+## Límites, dichos de frente
+
+- **DJI Fly no dispara por distancia ni por intervalo desde la ruta.** El KMZ toma la primera foto en el primer
+  waypoint; para el resto, activa el disparo por intervalo de la cámara (el modo temporizador de la app ajusta la
+  velocidad a ese intervalo).
+- **Máximo 99 waypoints** por misión en DJI Fly: en áreas grandes, la app simplifica la ruta o hay que partirla.
+- **El identificador del drone en el KMZ** es el que DJI Fly usa para todos sus drones (68, sin `payloadInfo`),
+  como lo hace el Drone Tasking Manager de HOT, probado en Mini 4 Pro y Mini 5 Pro. Si tu DJI Fly rechaza la
+  misión, abre un issue con el modelo y la versión de la app.
+- Las alturas son relativas al punto de despegue: en terreno con pendiente, la resolución cambia a lo largo del
+  área. Respeta la altura máxima y las zonas restringidas de tu país (en Colombia, Aerocivil, RAC 100).
+
+## Desarrollo
+
+```bash
+cd geoflight/frontend
+npm install
+npm run dev        # http://localhost:5173
+npm run test:run   # 67 pruebas (patrones, transformación de coordenadas, WPML, KMZ)
+npm run build
+```
+
+React 18 + TypeScript + Vite, mapa con el ArcGIS Maps SDK for JavaScript, y un Web Worker que genera los
+patrones, reproyecta (proj4) y empaqueta el KMZ (JSZip) sin bloquear la interfaz. La estructura del código está en
+[`geoflight/frontend/README.md`](geoflight/frontend/README.md) y el formato KMZ/WPML, etiqueta por etiqueta, en
+[`geoflight/docs/DJI_KMZ_FORMAT.md`](geoflight/docs/DJI_KMZ_FORMAT.md).
+
+Antes había un backend en FastAPI; desde enero de 2026 todo corre en el cliente y el backend se borró.
 
 ## Arquitectura
 
@@ -54,112 +109,6 @@ flowchart LR
 `workerClient.ts` envuelve el `postMessage` en una API de promesas, así que desde
 React se llama como si fuera una función normal.
 
----
-
-## Estructura
-
-```
-geoflight/
-├── docs/
-│   └── DJI_KMZ_FORMAT.md          # El formato, documentado
-└── frontend/
-    ├── src/
-    │   ├── components/
-    │   │   ├── Map/MapView.tsx     # Mapa y dibujo del área
-    │   │   ├── ConfigPanel/        # Controles
-    │   │   ├── Preview/
-    │   │   └── Export/
-    │   ├── hooks/useMission.ts     # Estado y validaciones
-    │   ├── services/
-    │   │   ├── calculator.ts       # Cálculos fotogramétricos
-    │   │   └── workerClient.ts     # Puente con el worker
-    │   ├── worker/
-    │   │   ├── mission.worker.ts   # Punto de entrada del worker
-    │   │   ├── patterns/           # grid · doubleGrid · corridor · orbit
-    │   │   └── services/           # coordinateTransformer · waypointSimplifier
-    │   │                           # wpmlBuilder · kmzPackager
-    │   └── types/index.ts          # CAMERA_PRESETS y tipos
-    ├── package.json
-    └── tsconfig.json
-```
-
-No hay carpeta `backend/`. Los cálculos que antes vivían en Python se migraron a
-TypeScript y corren en el worker — así lo dice el propio `calculator.ts`.
-
----
-
-## Ponerlo a andar
-
-```bash
-cd geoflight/frontend
-npm install
-npm run dev          # http://localhost:5173
-```
-
-Eso es todo. No hay un segundo proceso que levantar.
-
-**Build de producción:**
-
-```bash
-npm run build        # queda en dist/
-```
-
-`dist/` es estático: sirve desde donde quieras (Vercel, Netlify, Pages, un nginx
-cualquiera). No necesita runtime.
-
----
-
-## Tests
-
-```bash
-cd geoflight/frontend
-npm run test         # Vitest en modo watch
-npm run test:run     # una pasada, para CI
-npm run lint
-```
-
-Hay pruebas sobre lo que más duele si se rompe: los patrones `grid` y
-`doubleGrid`, el `coordinateTransformer`, el `waypointSimplifier`, el
-`wpmlBuilder` y el `kmzPackager`.
-
----
-
-## Patrones de vuelo
-
-| Patrón | Uso | Descripción |
-|--------|-----|-------------|
-| **Grid** | Ortomosaicos, agricultura | Líneas paralelas en zigzag |
-| **Double Grid** | Modelos 3D, reconstrucción | Dos pasadas perpendiculares |
-| **Corridor** | Carreteras, ríos, tuberías | Líneas paralelas al eje largo |
-| **Orbit** | Torres, edificios, monumentos | Círculos concéntricos |
-
----
-
-## Parámetros
-
-| Parámetro | Rango | Default | Descripción |
-|-----------|-------|---------|-------------|
-| GSD | 0,5–5,0 cm/px | 2,0 | Resolución en el terreno |
-| Solapamiento frontal | 50–90 % | 75 % | Entre fotos de una misma línea |
-| Solapamiento lateral | 50–90 % | 65 % | Entre líneas |
-| Ángulo | 0–359° | 0° | Dirección de vuelo |
-
-**Avanzados:** override de altitud (recalcula el GSD), override de velocidad,
-gimbal pitch (−90° es nadir) y acción final (RTH, aterrizar, hover).
-
-La cadena de cálculo, que está en `services/calculator.ts`:
-
-```mermaid
-flowchart LR
-    GSD["GSD cm/px"] -->|altitud = GSD × focal × ancho_px / ancho_sensor × 100| ALT["Altitud m"]
-    ALT --> FOOT["Footprint m²"]
-    FOOT --> SPACING["Separación entre fotos"]
-    FOOT --> LINES["Separación entre líneas"]
-    SPACING --> SPEED["Velocidad máxima"]
-```
-
----
-
 ## Cómo modificar
 
 ### Agregar un dron
@@ -178,8 +127,7 @@ nuevo_drone: {
   focal_length_mm: 6.72,
   image_width_px: 8064,
   image_height_px: 6048,
-  drone_enum_value: 0,      // ID interno de DJI
-  payload_enum_value: 0,    // ID de la cámara
+  // el ID de dron del KMZ es uno solo para DJI Fly: DJI_FLY_DRONE_ENUM (68)
   min_interval_12mp: 2.0,
   min_interval_48mp: 5.0,
 },
@@ -203,68 +151,6 @@ separaciones.
 `frontend/src/components/Map/MapView.tsx` — widgets de ArcGIS (Sketch, Home,
 Locate, BasemapGallery, ScaleBar) y las capas gráficas.
 
----
-
-## Formato KMZ
-
-```
-mission.kmz (ZIP)
-└── wpmz/
-    ├── template.kml    # Metadatos de la misión
-    └── waylines.wpml   # Waypoints ejecutables
-```
-
-Detalle completo en [`geoflight/docs/DJI_KMZ_FORMAT.md`](geoflight/docs/DJI_KMZ_FORMAT.md).
-
-**Instalarlo en el dron:**
-
-1. Descargar el `.kmz`
-2. Copiarlo a `/Android/data/dji.go.v5/files/waypoint/`
-3. DJI Fly → Waypoint → Importar
-
----
-
-## Límites
-
-| Restricción | Valor | Nota |
-|-------------|-------|------|
-| Máx. waypoints | 99 | Límite de DJI Fly |
-| Intervalo mínimo 12 MP | 2 s | Fijo |
-| Intervalo mínimo 48/50 MP | 5 s | Fijo |
-| Altitud recomendada | ≤ 120 m | Regulación en la mayoría de países |
-
----
-
-## Drones soportados
-
-Valores tomados de `CAMERA_PRESETS` en `frontend/src/types/index.ts`:
-
-| Modelo | Sensor | Resolución | `drone_enum_value` | `payload_enum_value` |
-|--------|--------|-----------|--------------------|----------------------|
-| DJI Mini 4 Pro | 1/1.3″ · 9,59 × 7,19 mm | 8064 × 6048 (48 MP) | 91 | 68 |
-| DJI Mini 5 Pro | 1″ · 13,20 × 8,80 mm | 8192 × 6144 (50 MP) | 100 | 80 |
-
-> **Ojo con esos dos últimos números.** En el código están marcados como
-> `estimated`. Son los identificadores con los que DJI reconoce el dron y la
-> cámara dentro del KMZ, así que si no coinciden con los que espera tu firmware,
-> la misión puede no importar. Si tienes uno de estos drones y los confirmas —o
-> los desmientes— es la contribución más útil que le puedes hacer a este repo.
-
----
-
-## Stack
-
-- **React 18 + TypeScript 5**, empaquetado con **Vite 5**
-- **@arcgis/core 4.34** — mapa, dibujo del área y widgets
-- **proj4** — transformación de coordenadas
-- **jszip** — empaqueta el KMZ en el navegador
-- **Vitest** — pruebas
-- **Web Worker** — todo el cálculo, fuera del hilo de la interfaz
-
-Salida: **DJI WPML/KMZ**.
-
----
-
 ## Licencia
 
-MIT
+Código bajo [Apache-2.0](LICENSE). Hecho por [GeoAI LATAM](https://geoailatam.terrnova.com).

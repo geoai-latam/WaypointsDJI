@@ -63,7 +63,7 @@ Este archivo contiene SOLO la configuracion global de la mision, NO incluye wayp
       <wpml:executeRCLostAction>goBack</wpml:executeRCLostAction>
       <wpml:globalTransitionalSpeed>5</wpml:globalTransitionalSpeed>
       <wpml:droneInfo>
-        <wpml:droneEnumValue>91</wpml:droneEnumValue>
+        <wpml:droneEnumValue>68</wpml:droneEnumValue>
         <wpml:droneSubEnumValue>0</wpml:droneSubEnumValue>
       </wpml:droneInfo>
     </wpml:missionConfig>
@@ -93,7 +93,7 @@ Este archivo contiene SOLO la configuracion global de la mision, NO incluye wayp
 
 | Tag | Tipo | Descripcion | Valores |
 |-----|------|-------------|---------|
-| `<wpml:droneEnumValue>` | int | ID interno del modelo de drone | Mini 4 Pro: `91`, Mini 5 Pro: `100` |
+| `<wpml:droneEnumValue>` | int | ID interno del modelo de drone | DJI Fly: `68` para todos (ver abajo) |
 | `<wpml:droneSubEnumValue>` | int | Sub-variante del drone | Generalmente `0` |
 
 ---
@@ -396,10 +396,12 @@ WP0 ──────────────────► WP1 ────�
 
 ## Identificadores de Drones (droneEnumValue)
 
-| Drone | droneEnumValue | payloadEnumValue |
-|-------|----------------|------------------|
-| DJI Mini 4 Pro | 91 | 68 |
-| DJI Mini 5 Pro | 100 | 80 |
+| App | droneEnumValue | droneSubEnumValue | payloadInfo |
+|-----|----------------|-------------------|-------------|
+| DJI Fly (Mini 4 Pro, Mini 5 Pro y demás) | 68 | 0 | no se escribe |
+
+Fuente: Drone Tasking Manager de HOT (`hotosm/drone-tm`, `drone_flightplan/output/dji.py`, `DJI_FLY_ENUM_VALUES`).
+Los valores 91 y 100 que había aquí son, en la tabla de DJI Pilot 2, los de la Mavic 3 y la Matrice 4.
 
 ---
 
