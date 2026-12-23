@@ -252,7 +252,7 @@ export function ConfigPanel({
       <div className="config-section">
         <div className="slider-field">
           <div className="slider-header">
-            <span className="slider-label">GSD Objetivo</span>
+            <span className="slider-label">Detalle en el suelo (GSD)</span>
             <span className={`slider-value ${config.useAltitudeOverride ? 'override' : ''}`}>
               {config.targetGsdCm.toFixed(1)} cm/px
             </span>
@@ -271,9 +271,24 @@ export function ConfigPanel({
             <span>0.5 (detalle)</span>
             <span>5.0 (cobertura)</span>
           </div>
+          {/* Para quien nunca planeó un vuelo: el GSD en palabras, con el valor elegido. */}
+          <p className="slider-ayuda">
+            Cada píxel de la foto cubre {config.targetGsdCm.toFixed(1)} cm del suelo.{' '}
+            {config.targetGsdCm < 1
+              ? 'Se ven grietas y tapas de alcantarilla, pero el dron vuela bajo y tarda más.'
+              : config.targetGsdCm < 2
+                ? 'Se distinguen baldosas, sardineles y personas: lo usual para catastro y obra.'
+                : config.targetGsdCm < 3.5
+                  ? 'Se ven carros, andenes y techos con claridad; cubre más área por batería.'
+                  : 'Se ven calles y manzanas: sirve para cubrir mucho terreno rápido.'}
+          </p>
         </div>
       </div>
 
+      <p className="slider-ayuda">
+        Traslape: cuánto se repite cada foto con la siguiente (frontal) y con la línea vecina (lateral).
+        Para ortofoto y modelo 3D lo usual es 75 % y 65 %; más traslape da más fotos y más tiempo de vuelo.
+      </p>
       {/* Overlap Sliders */}
       <div className="slider-row">
         <div className="slider-field">
